@@ -1,0 +1,98 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    name: Build & Publish Linux x86_64 Release
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install system build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            pkg-config \
+            libxkbcommon-dev \
+            libwayland-dev \
+            libgl1-mesa-dev \
+            libx11-dev \
+            libxi-dev \
+            libxcursor-dev \
+            libxrandr-dev
+
+      - name: Cache Cargo dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/bin/
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            target/
+          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.toml') }}
+
+      - name: Run tests
+        run: cargo test --workspace
+
+      - name: Build release binaries
+        run: cargo build --release --workspace
+
+      - name: Package tarball & checksums
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          PKG="arctis-rs-${TAG}-linux-x86_64"
+          mkdir -p "dist/${PKG}"
+          cp target/release/arctis-rs-daemon \
+             target/release/arctis-rs-cli \
+             target/release/arctis-rs-ui \
+             install.sh switch-arctis.sh README.md LICENSE \
+             "dist/${PKG}/"
+          chmod +x "dist/${PKG}/arctis-rs-daemon" \
+                   "dist/${PKG}/arctis-rs-cli" \
+                   "dist/${PKG}/arctis-rs-ui" \
+                   "dist/${PKG}/install.sh" \
+                   "dist/${PKG}/switch-arctis.sh"
+          tar -C dist -czf "dist/${PKG}.tar.gz" "${PKG}"
+          (cd dist && sha256sum "${PKG}.tar.gz" > SHA256SUMS.txt)
+          ls -lh dist/
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          cat > release-notes.md << 'EOF'
+          ## arctis-rs — Pure-Rust Arctis Sound Manager for Linux
+
+          Lightweight, single-daemon pure-Rust rewrite of [Arctis-Sound-Manager](https://github.com/loteran/Arctis-Sound-Manager) (by [@loteran](https://github.com/loteran)) and [Linux-Arctis-Manager](https://github.com/elegos/Linux-Arctis-Manager) (by Giacomo Furlan / [@elegos](https://github.com/elegos)).
+
+          ### Highlights
+          - **Unified Rust Daemon (`arctis-rs-daemon`, ~8 MB RSS / ~0% idle CPU):** replaces `asm-daemon`, `asm-router`, `asm-stream-guard`, and the PySide6 tray with one binary.
+          - **Direct `/dev/hidraw*` SteelSeries Nova 5 (`1038:2232`/`2253`/`2255`/`2264`) transport:** passive `poll(2)` push events (zero 2-second crackle polling), battery/charging/power status, sidetone, mic gain, mute LED brightness, wireless mode, auto-off timer, volume limiter, and 10-band on-headset parametric EQ.
+          - **PipeWire Virtual Mixer & Sonar DSP:** supervises `Arctis_Game` (8ch), `Arctis_Chat` (2ch), `Arctis_Media` (8ch), and `Arctis_Aux` (8ch); applies default profile volumes on startup (Game 75%, Media 75%); instant output switching between Nova 5 and speakers; Sonar 10-band EQ, HeSuVi 7.1 spatial immersion, and Sonar Micro ClearCast AI (RNNoise) / Noise Gate / Compressor.
+          - **Native Waybar / SNI Tray (`ksni`) + Wayland GPU UI (`arctis-rs-ui`) + Fast CLI (`arctis-rs-cli`):** 100% compatible with `~/.config/arctis_manager/` and D-Bus `name.giacomofurlan.ArctisManager.Next`.
+
+          ### Prebuilt Linux x86_64 Archive
+          Download `arctis-rs-${TAG}-linux-x86_64.tar.gz`, extract, and place the binaries in `~/.local/bin/` (or run `./install.sh` from source).
+          EOF
+          sed -i "s/\${TAG}/${TAG}/g" release-notes.md
+          gh release create "${TAG}" \
+            "dist/arctis-rs-${TAG}-linux-x86_64.tar.gz" \
+            "dist/SHA256SUMS.txt" \
+            --title "arctis-rs ${TAG}" \
+            --notes-file release-notes.md
