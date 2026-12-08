@@ -1,0 +1,86 @@
+name: Issue Triage
+
+on:
+  issues:
+    types: [opened]
+
+permissions:
+  issues: write
+
+jobs:
+  triage:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Auto-label and welcome new issue
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const issue = context.payload.issue;
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+            const text = `${issue.title || ""}\n${issue.body || ""}`.toLowerCase();
+
+            const labelCatalog = {
+              "needs-triage": { color: "fbca04", description: "New issue awaiting review" },
+              "bug": { color: "d73a4a", description: "Something isn't working" },
+              "enhancement": { color: "a2eeef", description: "New feature or headset support" },
+              "hid": { color: "f16436", description: "USB/hidraw headset protocol" },
+              "pipewire": { color: "0078d4", description: "PipeWire sinks, routing, or filter-chain" },
+              "eq": { color: "5cd6a4", description: "Hardware EQ or Sonar DSP" },
+              "ui": { color: "b48ee8", description: "Desktop GUI or system tray" },
+            };
+
+            const toAdd = new Set(["needs-triage"]);
+            if (/\b(bug|crash|error|fail|crackle|broken|freeze|panic)\b/.test(text)) {
+              toAdd.add("bug");
+            }
+            if (/\b(feature|request|support|suggestion|enhancement|nova 7|nova pro|arctis 7)\b/.test(text)) {
+              toAdd.add("enhancement");
+            }
+            if (/\b(hid|hidraw|usb|battery|sidetone|chatmix|1038:|firmware)\b/.test(text)) {
+              toAdd.add("hid");
+            }
+            if (/\b(pipewire|wireplumber|loopback|filter-chain|sink|pw-link|pactl|routing|mic|rnnoise)\b/.test(text)) {
+              toAdd.add("pipewire");
+            }
+            if (/\b(eq|equalizer|preset|spatial|hesuvi|sonar)\b/.test(text)) {
+              toAdd.add("eq");
+            }
+            if (/\b(ui|gui|window|tray|waybar|egui|wayland|x11)\b/.test(text)) {
+              toAdd.add("ui");
+            }
+
+            for (const name of toAdd) {
+              const meta = labelCatalog[name];
+              if (!meta) continue;
+              try {
+                await github.rest.issues.createLabel({
+                  owner,
+                  repo,
+                  name,
+                  color: meta.color,
+                  description: meta.description,
+                });
+              } catch (err) {
+                if (err.status !== 422) core.info(`Label ensure note (${name}): ${err.message}`);
+              }
+            }
+
+            await github.rest.issues.addLabels({
+              owner,
+              repo,
+              issue_number: issue.number,
+              labels: Array.from(toAdd),
+            });
+
+            const isBug = toAdd.has("bug");
+            const body = isBug
+              ? `Thanks for opening this bug report, @${issue.user.login}!\n\n> **Note:** arctis-rs is still very early and maintained in my free time, so responses and fixes happen when time permits.\n\nIf you haven't already, including \`lsusb | grep -i steelseries\`, \`arctis-rs-cli status\`, and \`journalctl --user -u arctis-rs-daemon -n 30\` helps a lot.`
+              : `Thanks for the suggestion, @${issue.user.login}!\n\n> **Note:** arctis-rs is still very early and maintained in my free time, so new features and headset models are tackled when time permits. Pull requests are always welcome!`;
+
+            await github.rest.issues.createComment({
+              owner,
+              repo,
+              issue_number: issue.number,
+              body,
+            });

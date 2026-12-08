@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Latest Releases (Linux x86_64)
+    url: https://github.com/aronlabs/arctis-rs/releases
+    about: Grab the newest prebuilt Linux release before reporting a bug.

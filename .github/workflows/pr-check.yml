@@ -1,0 +1,71 @@
+name: PR Check
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  label-pr:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - name: Auto-label pull request
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const pr = context.payload.pull_request;
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+            const title = (pr.title || "").toLowerCase();
+            const labels = new Set();
+
+            if (/^(feat|feature)[:(]/.test(title)) labels.add("enhancement");
+            if (/^(fix|bug)[:(]/.test(title)) labels.add("bug");
+            if (/^docs[:(]/.test(title)) labels.add("documentation");
+            if (/^ci[:(]/.test(title)) labels.add("ci");
+
+            if (labels.size > 0) {
+              await github.rest.issues.addLabels({
+                owner,
+                repo,
+                issue_number: pr.number,
+                labels: Array.from(labels),
+              });
+            }
+
+  test-linux:
+    name: Test & Check (Linux x86_64)
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo artifacts
+        uses: Swatinem/rust-cache@v2
+
+      - name: Install Linux GUI/Wayland/X11 build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            pkg-config \
+            libxkbcommon-dev \
+            libwayland-dev \
+            libgl1-mesa-dev \
+            libx11-dev \
+            libxi-dev \
+            libxcursor-dev \
+            libxrandr-dev
+
+      - name: Run unit tests
+        run: cargo test --workspace
+
+      - name: Check all workspace targets
+        run: cargo check --workspace --all-targets

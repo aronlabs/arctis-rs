@@ -1,0 +1,60 @@
+name: Bug Report
+description: Report a HID, PipeWire, Sonar EQ, tray, or UI bug in arctis-rs
+title: "[Bug]: "
+labels: ["bug", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: >
+        Thanks for reporting a bug! Note that arctis-rs is an early-stage project maintained in my free time, so fixes happen when time permits.
+
+  - type: input
+    id: headset
+    attributes:
+      label: Headset Model & USB VID:PID
+      description: Output of `lsusb | grep -i steelseries` if possible
+      placeholder: "SteelSeries Arctis Nova 5 (1038:2232)"
+    validations:
+      required: true
+
+  - type: input
+    id: env
+    attributes:
+      label: Linux Distro, Desktop/Compositor & PipeWire Version
+      placeholder: "Arch / Hyprland (Wayland) · PipeWire 1.x"
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: arctis-rs Version
+      placeholder: "v0.1.0"
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Clear description of the issue (HID battery/ChatMix, audio crackles, PipeWire sinks, EQ, tray, or UI).
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to Reproduce
+      placeholder: |
+        1. Start `arctis-rs-daemon`...
+        2. Change setting '...'
+        3. See issue
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: CLI Status / Daemon Logs (optional)
+      description: Output from `arctis-rs-cli status` or `journalctl --user -u arctis-rs-daemon -n 40`
+      render: text
